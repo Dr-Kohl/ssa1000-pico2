@@ -7,7 +7,7 @@ Open the [live control panel](https://dr-kohl.github.io/ssa1000-pico2/) in deskt
 - [Firmware source](firmware/)
 - [Download the motor-enabled UF2](https://raw.githubusercontent.com/Dr-Kohl/ssa1000-pico2/main/firmware/ssa1000_stepper_motor.uf2)
 
-If the Pico already has the SSA1000 firmware, you can use it on another computer without reflashing. To install the UF2 on a Pico 2, switch off the motor supply, hold **BOOTSEL** while plugging in USB, then copy the UF2 to the drive that appears. The board reboots automatically.
+Firmware v0.5.0 samples the HX711 on the Pico 2 second core so sensor readings continue while the motor runs. To flash without pressing BOOTSEL, use the firmware build script with `-Flash` while the Pico is connected over USB. Switch off motor power while flashing.
 
 To build from source on Windows, install CMake, Ninja, and the Arduino-Pico SDK and tools expected by [build.ps1](firmware/build.ps1). From the firmware folder, run:
 

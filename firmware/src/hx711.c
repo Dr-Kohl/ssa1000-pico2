@@ -1,6 +1,7 @@
 #include "hx711.h"
 
 #include "hardware/sync.h"
+#include "pico/critical_section.h"
 #include "pico/stdlib.h"
 
 enum {
@@ -11,8 +12,10 @@ enum {
 
 static int32_t last_sample;
 static uint64_t last_sample_time, retry_time;
+static critical_section_t sample_lock;
 
 void hx711_init(void) {
+    critical_section_init(&sample_lock);
     gpio_init(CLOCK_PIN);
     gpio_put(CLOCK_PIN, false);
     gpio_set_dir(CLOCK_PIN, GPIO_OUT);
@@ -45,13 +48,20 @@ void hx711_poll(void) {
         retry_time = now + RETRY_INTERVAL_US;
         return;
     }
-    last_sample = (int32_t)bits;
-    if (bits & 0x800000u) last_sample -= 0x1000000;
+    int32_t sample = (int32_t)bits;
+    if (bits & 0x800000u) sample -= 0x1000000;
+    critical_section_enter_blocking(&sample_lock);
+    last_sample = sample;
     last_sample_time = now;
+    critical_section_exit(&sample_lock);
 }
 
 bool hx711_latest(int32_t *sample) {
-    if (!last_sample_time || time_us_64() - last_sample_time > SAMPLE_TIMEOUT_US) return false;
-    *sample = last_sample;
+    critical_section_enter_blocking(&sample_lock);
+    const uint64_t sample_time = last_sample_time;
+    const int32_t latest = last_sample;
+    critical_section_exit(&sample_lock);
+    if (!sample_time || time_us_64() - sample_time > SAMPLE_TIMEOUT_US) return false;
+    *sample = latest;
     return true;
 }

@@ -19,7 +19,7 @@ pico_add_extra_outputs(ssa1000_blink)
 
 option(SSA1000_MOTOR_OUTPUTS "Enable DRV8825 outputs on GP2, GP3, and GP4" OFF)
 add_executable(ssa1000_stepper src/stepper.c src/hx711.c)
-target_link_libraries(ssa1000_stepper PRIVATE pico_stdlib)
+target_link_libraries(ssa1000_stepper PRIVATE pico_stdlib pico_multicore)
 target_compile_definitions(ssa1000_stepper PRIVATE
     MOTOR_OUTPUTS=$<BOOL:${SSA1000_MOTOR_OUTPUTS}>
     PICO_STDIO_USB_ENABLE_RESET_VIA_VENDOR_INTERFACE=1
@@ -27,5 +27,5 @@ target_compile_definitions(ssa1000_stepper PRIVATE
 pico_enable_stdio_uart(ssa1000_stepper 0)
 pico_enable_stdio_usb(ssa1000_stepper 1)
 pico_set_program_name(ssa1000_stepper "SSA1000 Stepper")
-pico_set_program_version(ssa1000_stepper "0.2.0")
+pico_set_program_version(ssa1000_stepper "0.5.0")
 pico_add_extra_outputs(ssa1000_stepper)
