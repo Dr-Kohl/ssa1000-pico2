@@ -24,7 +24,7 @@
   let strainOffset = null;
   // StepperOnline 1.8° motor with the driver physically set to ¼ microstep.
   const pulsesPerTurn = 800;
-  const maxSupportedRpm = 400;
+  const maxSupportedRpm = 1200;
   const maxSupportedRate = Math.round(maxSupportedRpm * pulsesPerTurn / 60);
   const encoder = new TextEncoder();
   const messages = {
