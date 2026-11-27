@@ -7,7 +7,7 @@
   <style>
     :root { color-scheme: light dark; }
     body { margin: 0; background: light-dark(#e9f0ee,#141a1a); }
-    main { max-width: 760px; margin: 24px auto; }
+    main { max-width: 1180px; margin: 12px auto; }
     #ssa-dials .connection { justify-content: flex-start; margin-top: 10px; }
     #ssa-dials header { padding-right: 0; }
   </style>
@@ -18,97 +18,82 @@
 <div id="ssa-dials">
   <style>
     #ssa-dials { color-scheme: light dark; padding: 12px; }
-    #ssa-dials article { --ink: light-dark(#16282a,#eff7f5); --sub: light-dark(#4d6262,#aec3c2); --edge: light-dark(#c6d6d5,#55706e); --active: light-dark(#00654d,#80e2c4); --surface: light-dark(#fafcfc,#202828); color: var(--ink); background: var(--surface); border: 1px solid var(--edge); border-radius: 16px; padding: 18px; font: 500 14px/1.45 system-ui,sans-serif; }
+    #ssa-dials article { --ink: light-dark(#16282a,#eff7f5); --sub: light-dark(#4d6262,#aec3c2); --edge: light-dark(#c6d6d5,#55706e); --active: light-dark(#00654d,#80e2c4); --surface: light-dark(#fafcfc,#202828); color: var(--ink); background: var(--surface); border: 1px solid var(--edge); border-radius: 16px; padding: 18px; font: 500 14px/1.45 system-ui,sans-serif; display: grid; grid-template-columns: minmax(300px, 0.75fr) minmax(420px, 1.5fr); grid-template-areas: "head sensor" "controls sensor" "foot sensor"; gap: 0 24px; align-items: start; }
     #ssa-dials h2, #ssa-dials h3 { margin: 0; }
-    #ssa-dials header { padding-right: 70px; }
+    #ssa-dials header { grid-area: head; }
     #ssa-dials .minor { color: var(--sub); }
-    #ssa-dials .dials { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,205px),1fr)); gap: 20px; margin-block: 16px; }
+    #ssa-dials .dials { grid-area: controls; display: grid; grid-template-columns: 1fr; gap: 8px; margin-block: 8px; }
     #ssa-dials section { text-align: center; }
-    #ssa-dials svg { display: block; width: min(100%,172px); margin: 6px auto 0; }
+    #ssa-dials svg { display: block; width: min(100%,145px); margin: 0 auto; }
     #ssa-dials .track { fill: none; stroke: var(--edge); stroke-width: 5; }
     #ssa-dials .needle { stroke: var(--active); stroke-width: 3; stroke-linecap: round; }
     #ssa-dials .hub { fill: var(--active); }
     #ssa-dials .reading { font-size: 1.35em; font-weight: 650; font-variant-numeric: tabular-nums; }
     #ssa-dials .controls, #ssa-dials footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     #ssa-dials .controls { justify-content: center; min-width: 0; }
-    #ssa-dials footer { justify-content: space-between; border-top: 1px solid var(--edge); padding-top: 12px; }
-    #ssa-dials .sensor { border-top: 1px solid var(--edge); margin-top: 12px; padding-top: 12px; }
+    #ssa-dials footer { grid-area: foot; justify-content: flex-start; border-top: 1px solid var(--edge); padding-top: 12px; }
+    #ssa-dials .sensor { grid-area: sensor; border-left: 1px solid var(--edge); border-top: 0; margin: 0; padding: 0 0 0 20px; }
     #ssa-dials .strain-chart { display: grid; grid-template-columns: 6em 1fr; gap: 4px 8px; margin-top: 12px; }
     #ssa-dials .strain-axis { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
     #ssa-dials .strain-axis.vertical { flex-direction: column; text-align: right; }
     #ssa-dials .strain-time { grid-column: 2; }
-    #ssa-dials svg.strain-trace { width: 100%; height: 170px; margin: 0; border: 1px solid var(--edge); box-sizing: border-box; }
+    #ssa-dials svg.strain-trace { width: 100%; height: clamp(260px, 56vh, 480px); margin: 0; border: 1px solid var(--edge); box-sizing: border-box; }
     #ssa-dials .strain-trace path { fill: none; stroke: var(--active); stroke-width: 2; vector-effect: non-scaling-stroke; }
     #ssa-dials .strain-trace line { stroke: var(--edge); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
     #ssa-dials button, #ssa-dials input, #ssa-dials select { font: inherit; min-height: 44px; padding-inline: 10px; color: var(--ink); background: var(--surface); border: 1px solid var(--edge); border-radius: 8px; }
     #ssa-dials input { width: 65px; }
     #ssa-dials [data-run] { background: var(--active); color: var(--surface); }
     #ssa-dials [aria-pressed="true"] { background: var(--active); color: var(--surface); }
-    #ssa-dials .mode-controls { justify-content: flex-start; margin-top: 12px; }
+    #ssa-dials .mode-controls { justify-content: flex-start; margin-top: 8px; }
     #ssa-dials [hidden] { display: none; }
     #ssa-dials [data-stop] { color: light-dark(#9a1d2c,#ffbec4); }
     #ssa-dials button:disabled { opacity: .55; }
+    #ssa-dials .controls.rpm-entry input { width: 88px; }
+    #ssa-dials [data-jog] { flex: 1; }
+    @media (max-width: 780px) {
+      main { margin: 0; }
+      #ssa-dials article { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "controls" "foot" "sensor"; gap: 12px; padding: 12px; border-radius: 0; }
+      #ssa-dials .sensor { border-left: 0; border-top: 1px solid var(--edge); padding: 12px 0 0; }
+      #ssa-dials svg.strain-trace { height: 42vh; min-height: 200px; }
+      #ssa-dials footer { padding-top: 8px; }
+    }
   </style>
   <article>
     <header><h2>Stepper controls</h2><div class="controls connection"><button type="button" data-connect>Connect Pico</button><span class="minor" data-connection>Disconnected</span></div>
-      <div class="controls mode-controls" role="group" aria-label="Motion mode">
-        <button type="button" data-mode="steps" aria-pressed="true">Step move</button>
-        <button type="button" data-mode="rpm" aria-pressed="false">RPM control</button>
-      </div>
     </header>
     <div class="dials">
       <section aria-labelledby="ssa-speed-title">
         <h3 id="ssa-speed-title">Speed</h3>
         <svg viewBox="0 0 160 90" aria-hidden="true">
           <path class="track" d="M20 70 A60 60 0 0 1 140 70"></path>
-          <line class="needle" data-speed-needle x1="80" y1="70" x2="28" y2="70"></line>
+          <line class="needle" data-speed-gauge x1="80" y1="70" x2="28" y2="70"></line>
           <circle class="hub" cx="80" cy="70" r="4"></circle>
           <text x="20" y="88" text-anchor="middle" fill="currentColor">0</text>
-          <text x="140" y="88" text-anchor="middle" fill="currentColor" data-speed-max>200</text>
+          <text x="140" y="88" text-anchor="middle" fill="currentColor" data-speed-max>1,200 RPM</text>
         </svg>
         <div class="reading"><output data-speed>0</output> <span data-speed-unit>steps/s</span></div>
-        <div class="controls" data-panel="steps"><label for="ssa-dial-rate">Set speed</label><input id="ssa-dial-rate" type="number" min="1" max="200" value="50" required></div>
-        <div data-panel="rpm" hidden>
-          <div class="controls">
-            <label for="ssa-rpm">Target RPM</label><input id="ssa-rpm" type="number" min="0.1" max="30" step="0.1" value="10" required>
-            <button type="button" data-apply-rpm>Apply RPM</button>
-          </div>
-          <span class="minor">Set the driver to ¼ microstep · 800 pulses/turn</span>
+        <div class="controls rpm-entry">
+          <label for="ssa-rpm">Target RPM</label><input id="ssa-rpm" type="number" min="0.1" max="1200" step="0.1" value="10" required>
+          <button type="button" data-apply-rpm>Apply RPM</button>
         </div>
-      </section>
-      <section aria-labelledby="ssa-position-title">
-        <h3 id="ssa-position-title">Position</h3>
-        <svg viewBox="0 0 160 90" aria-hidden="true">
-          <path class="track" d="M20 70 A60 60 0 0 1 140 70"></path>
-          <line class="needle" data-position-needle x1="80" y1="70" x2="80" y2="18"></line>
-          <circle class="hub" cx="80" cy="70" r="4"></circle>
-          <text data-negative x="20" y="88" text-anchor="middle" fill="currentColor">−100</text>
-          <text data-positive x="140" y="88" text-anchor="middle" fill="currentColor">+100</text>
-        </svg>
-        <div class="reading"><output data-position>0</output> steps</div>
-        <div class="controls"><button type="button" data-zero>Set position to zero</button></div>
-        <span class="minor">Estimated from steps since zero</span>
+        <span class="minor">800 pulses per revolution · quarter-step</span>
       </section>
     </div>
     <footer>
-      <div class="controls" data-panel="steps">
-        <label for="ssa-dial-steps">Move steps</label><input id="ssa-dial-steps" type="number" min="1" max="2000" value="20" required>
-        <label for="ssa-dial-direction">Direction</label><select id="ssa-dial-direction"><option value="1">Forward →</option><option value="-1">← Reverse</option></select>
-        <button type="button" data-run>Run move</button>
-      </div>
-      <div class="controls" data-panel="rpm" hidden>
+      <div class="controls jog-controls">
         <button type="button" data-jog="-1">← Reverse</button>
         <button type="button" data-jog="1">Forward →</button>
-        <span class="minor">Runs until stopped</span>
+        <button type="button" data-stop>Stop</button>
       </div>
-      <button type="button" data-stop>Stop</button>
       <span role="status" data-state>Connect the Pico to begin</span>
     </footer>
     <div class="sensor">
-      <label for="ssa-hx711-raw">HX711 raw counts</label>
+      <div class="controls sensor-heading">
+        <label for="ssa-hx711-raw">HX711 raw counts</label>
       <output class="reading" id="ssa-hx711-raw">—</output>
       <span class="minor" data-hx711-status>Connect the Pico to read the sensor</span>
-      <div class="controls mode-controls">
+        <button type="button" data-record>Record test</button>
+        <span class="minor" role="status" data-record-status>Recording is off</span>
         <button type="button" data-strain-zero disabled>Zero strain</button>
         <button type="button" data-strain-reset disabled>Clear zero</button>
         <span data-strain-label>Plotting raw counts</span>
