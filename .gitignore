@@ -1,0 +1,3 @@
+tools/ssa1000-test*.jsonl
+__pycache__/
+*.py[cod]
