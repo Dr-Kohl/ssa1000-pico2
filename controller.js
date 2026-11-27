@@ -1,20 +1,15 @@
 (() => {
   const root = document.getElementById('ssa-dials');
   const find = selector => root.querySelector(selector);
-  const rate = find('#ssa-dial-rate');
-  const steps = find('#ssa-dial-steps');
-  const direction = find('#ssa-dial-direction');
-  const run = find('[data-run]');
-  const zero = find('[data-zero]');
   const stop = find('[data-stop]');
   const connect = find('[data-connect]');
   const connection = find('[data-connection]');
   const status = find('[data-state]');
+  const record = find('[data-record]');
+  const recordStatus = find('[data-record-status]');
   const rpm = find('#ssa-rpm');
   const applyRpm = find('[data-apply-rpm]');
-  const modeButtons = [...root.querySelectorAll('[data-mode]')];
   const jogButtons = [...root.querySelectorAll('[data-jog]')];
-  const panels = [...root.querySelectorAll('[data-panel]')];
   const strainZero = find('[data-strain-zero]');
   const strainReset = find('[data-strain-reset]');
   const strainTrace = find('[data-strain-path]');
@@ -34,45 +29,22 @@
   };
   let session = null;
   let opening = false;
-  let range = 100;
-  let mode = 'steps';
-
-  const signed = value => value > 0 ? '+' + value : String(value).replace('-', '−');
-
-  function needle(element, fraction) {
-    const angle = Math.PI * (1 - fraction);
-    element.setAttribute('x2', 80 + 52 * Math.cos(angle));
-    element.setAttribute('y2', 70 - 52 * Math.sin(angle));
-  }
+  let recording = false;
 
   function render(state) {
     const speed = state?.speed ?? 0;
-    const position = state?.position ?? 0;
-    const fixedMove = Boolean(state?.remaining);
-    const busy = fixedMove || Boolean(state?.jog);
     const maxRate = state?.maxRate ?? 200;
-    const rpmMode = mode === 'rpm';
     const toRpm = value => value * 60 / pulsesPerTurn;
-    for (const panel of panels) panel.hidden = panel.dataset.panel !== mode;
-    for (const button of modeButtons) {
-      button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
-      button.disabled = busy;
-    }
-    rate.max = maxRate;
     const maxRpm = toRpm(maxRate).toFixed(1);
+    const speedGauge = root.querySelector('[data-speed-gauge]');
+    const fraction = Math.max(0, Math.min(1, speed / maxRate));
+    const angle = Math.PI * (1 - fraction);
     rpm.max = maxRpm;
-    if (state?.result === 'zeroed' || !state) range = 100;
-    range = Math.max(range, Math.ceil(Math.abs(position) / 100) * 100);
-    find('[data-speed]').textContent = state ? (rpmMode ? toRpm(speed).toFixed(1) : speed) : '—';
-    find('[data-speed-unit]').textContent = rpmMode ? 'RPM' : 'steps/s';
-    find('[data-speed-max]').textContent = rpmMode ? maxRpm : maxRate;
-    find('[data-position]').textContent = state ? signed(position) : '—';
-    find('[data-negative]').textContent = signed(-range);
-    find('[data-positive]').textContent = signed(range);
-    needle(find('[data-speed-needle]'), speed / maxRate);
-    needle(find('[data-position-needle]'), (position + range) / (2 * range));
-    for (const field of [run, zero, rate, steps, direction]) field.disabled = !state || busy;
-    const canJog = typeof state?.jog === 'boolean' && !fixedMove;
+    speedGauge.setAttribute('x2', 80 + 52 * Math.cos(angle));
+    speedGauge.setAttribute('y2', 70 - 52 * Math.sin(angle));
+    find('[data-speed]').textContent = state ? toRpm(speed).toFixed(1) : '—';
+    find('[data-speed-unit]').textContent = 'RPM';
+    const canJog = typeof state?.jog === 'boolean';
     for (const field of [rpm, ...jogButtons]) field.disabled = !canJog;
     applyRpm.disabled = !state?.jog;
     stop.disabled = !state;
@@ -85,8 +57,7 @@
       raw === null ? 'Waiting for HX711' : 'HX711 needs updated Pico firmware');
     if (state) {
       show(status, state.jog ? (state.direction < 0 ? 'Running in reverse' : 'Running forward') :
-        fixedMove ? 'Moving · ' + state.remaining + ' steps left' :
-          rpmMode && !canJog ? 'RPM control needs updated Pico firmware' : messages[state.result]);
+          messages[state.result]);
       show(connection, state.outputs ? 'Connected · Motor outputs enabled' : 'Connected · USB test mode');
     }
   }
@@ -191,6 +162,13 @@
     const now = performance.now();
     if (validStrain(state.hx711)) strainPoints.push({ time: now, raw: state.hx711 });
     drawStrain(state.hx711, now);
+    if (recording) {
+      void fetch('http://127.0.0.1:8766/telemetry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ time: new Date().toISOString(), ...state }),
+      }).catch(() => show(recordStatus, 'Recorder disconnected'));
+    }
   }
 
   async function read(link) {
@@ -275,19 +253,6 @@
     }
   }
 
-  run.addEventListener('click', () => {
-    if (!steps.reportValidity() || !rate.reportValidity() || session?.state?.remaining || session?.state?.jog) return;
-    const signedSteps = Number(steps.value) * Number(direction.value);
-    run.disabled = zero.disabled = true;
-    void send('MOVE ' + signedSteps + ' ' + rate.valueAsNumber);
-  });
-  for (const button of modeButtons) {
-    button.addEventListener('click', () => {
-      if (session?.state?.remaining || session?.state?.jog) return;
-      mode = button.dataset.mode;
-      render(session?.state);
-    });
-  }
   function jog(sign) {
     const link = session;
     if (typeof link?.state?.jog !== 'boolean' || link.state.remaining || !rpm.reportValidity()) return;
@@ -303,7 +268,6 @@
     const link = session;
     if (link?.state?.jog) jog(link.requestedDirection ?? link.state.direction);
   });
-  zero.addEventListener('click', () => void send('ZERO'));
   strainZero.addEventListener('click', () => {
     const recent = recentStrain();
     const raw = session?.state?.hx711;
@@ -316,6 +280,18 @@
     drawStrain(session?.state?.hx711);
   });
   stop.addEventListener('click', () => void send('STOP'));
+  record.addEventListener('click', async () => {
+    const action = recording ? 'stop' : 'start';
+    try {
+      const response = await fetch('http://127.0.0.1:8766/' + action, { method: 'POST' });
+      if (!response.ok) throw new Error('Recorder unavailable');
+      recording = !recording;
+      record.textContent = recording ? 'Stop recording' : 'Record test';
+      show(recordStatus, recording ? 'Recording to this computer' : 'Recording saved on this computer');
+    } catch {
+      show(recordStatus, 'Start the local recorder to capture data');
+    }
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) void send('STOP');
     else if (session) {
