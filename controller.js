@@ -24,6 +24,8 @@
   let strainOffset = null;
   // StepperOnline 1.8° motor with the driver physically set to ¼ microstep.
   const pulsesPerTurn = 800;
+  const maxSupportedRpm = 400;
+  const maxSupportedRate = Math.round(maxSupportedRpm * pulsesPerTurn / 60);
   const encoder = new TextEncoder();
   const messages = {
     ready: 'Ready', moving: 'Moving', complete: 'Move complete',
@@ -57,12 +59,13 @@
       button.disabled = busy;
     }
     rate.max = maxRate;
-    rpm.max = Math.floor(toRpm(maxRate) * 10) / 10;
+    const maxRpm = toRpm(maxRate).toFixed(1);
+    rpm.max = maxRpm;
     if (state?.result === 'zeroed' || !state) range = 100;
     range = Math.max(range, Math.ceil(Math.abs(position) / 100) * 100);
     find('[data-speed]').textContent = state ? (rpmMode ? toRpm(speed).toFixed(1) : speed) : '—';
     find('[data-speed-unit]').textContent = rpmMode ? 'RPM' : 'steps/s';
-    find('[data-speed-max]').textContent = rpmMode ? toRpm(maxRate) : maxRate;
+    find('[data-speed-max]').textContent = rpmMode ? maxRpm : maxRate;
     find('[data-position]').textContent = state ? signed(position) : '—';
     find('[data-negative]').textContent = signed(-range);
     find('[data-positive]').textContent = signed(range);
@@ -177,7 +180,7 @@
     }
     if (state?.type !== 'state' || typeof state.outputs !== 'boolean' ||
         !Number.isSafeInteger(state.position) || !Number.isInteger(state.speed) ||
-        (state.maxRate !== undefined && (!Number.isInteger(state.maxRate) || state.maxRate < 1 || state.maxRate > 400)) ||
+        (state.maxRate !== undefined && (!Number.isInteger(state.maxRate) || state.maxRate < 1 || state.maxRate > maxSupportedRate)) ||
         (state.jog !== undefined && typeof state.jog !== 'boolean') ||
         (state.jog && state.direction !== -1 && state.direction !== 1) ||
         state.speed < 0 || state.speed > (state.maxRate ?? 200) || !Number.isInteger(state.remaining) ||
@@ -288,7 +291,8 @@
   function jog(sign) {
     const link = session;
     if (typeof link?.state?.jog !== 'boolean' || link.state.remaining || !rpm.reportValidity()) return;
-    const pulseRate = Math.max(1, Math.round(rpm.valueAsNumber * pulsesPerTurn / 60));
+    const maxRate = link.state.maxRate ?? 200;
+    const pulseRate = Math.min(maxRate, Math.max(1, Math.round(rpm.valueAsNumber * pulsesPerTurn / 60)));
     link.requestedDirection = sign;
     void send('JOG ' + sign * pulseRate);
   }
