@@ -12,6 +12,48 @@
   const jogButtons = [...root.querySelectorAll('[data-jog]')];
   const strainZero = find('[data-strain-zero]');
   const strainReset = find('[data-strain-reset]');
+  const forceFactor = find('#ssa-force-factor');
+  const forceFactorStatus = find('#ssa-force-factor-status');
+  const forceReading = find('#ssa-force');
+  const forceStatus = find('[data-force-status]');
+  const strainChart = find('[data-strain-chart]');
+  const forceFormat = new Intl.NumberFormat(undefined, {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  });
+  const forceFactorStorageKey = 'ssa1000-counts-per-lbf';
+  let countsPerPound = forceFactor.valueAsNumber;
+  try {
+    const savedFactor = Number(localStorage.getItem(forceFactorStorageKey));
+    if (Number.isFinite(savedFactor) && savedFactor >= Number(forceFactor.min)) {
+      countsPerPound = savedFactor;
+      forceFactor.value = String(savedFactor);
+    }
+  } catch {
+    // Calibration is still editable if browser storage is unavailable.
+  }
+  const travelFactor = find('#ssa-travel-factor');
+  const travelStatus = find('#ssa-travel-status');
+  const stepCount = find('#ssa-step-count');
+  const travelReading = find('#ssa-travel');
+  const travelZero = find('[data-travel-zero]');
+  const travelTrace = find('[data-travel-path]');
+  const travelForceAxis = find('[data-travel-force-axis]');
+  const travelPositionAxis = find('[data-travel-position-axis]');
+  const travelForceHigh = find('[data-travel-force-high]');
+  const travelForceLow = find('[data-travel-force-low]');
+  const travelLeft = find('[data-travel-left]');
+  const travelRight = find('[data-travel-right]');
+  const travelFactorStorageKey = 'ssa1000-counts-per-mm';
+  const travelFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
+  const travelPointLimit = 4096;
+  let travelOrigin = null;
+  let travelPoints = [];
+  let travelGap = false;
+  try {
+    travelFactor.value = localStorage.getItem(travelFactorStorageKey) ?? '';
+  } catch {
+    // Travel calibration can still be entered for this session.
+  }
   const strainTrace = find('[data-strain-path]');
   const strainBaseline = find('[data-strain-baseline]');
   const strainWindow = 30000;
@@ -34,16 +76,8 @@
   function render(state) {
     const speed = state?.speed ?? 0;
     const maxRate = state?.maxRate ?? 200;
-    const toRpm = value => value * 60 / pulsesPerTurn;
-    const maxRpm = toRpm(maxRate).toFixed(1);
-    const speedGauge = root.querySelector('[data-speed-gauge]');
-    const fraction = Math.max(0, Math.min(1, speed / maxRate));
-    const angle = Math.PI * (1 - fraction);
-    rpm.max = maxRpm;
-    speedGauge.setAttribute('x2', 80 + 52 * Math.cos(angle));
-    speedGauge.setAttribute('y2', 70 - 52 * Math.sin(angle));
-    find('[data-speed]').textContent = state ? toRpm(speed).toFixed(1) : '—';
-    find('[data-speed-unit]').textContent = 'RPM';
+    rpm.max = (maxRate * 60 / pulsesPerTurn).toFixed(1);
+    show(find('[data-speed]'), state ? (speed * 60 / pulsesPerTurn).toFixed(1) : '—');
     const canJog = typeof state?.jog === 'boolean';
     for (const field of [rpm, ...jogButtons]) field.disabled = !canJog;
     applyRpm.disabled = !state?.jog;
@@ -68,41 +102,122 @@
 
   const validStrain = raw => Number.isInteger(raw) && raw >= -8388608 && raw <= 8388607;
 
+  const usableStrain = raw => validStrain(raw) && raw > -8388608 && raw < 8388607;
+
+  const forceFromRaw = raw => (strainOffset - raw) / countsPerPound;
+
   function recentStrain() {
     const cutoff = performance.now() - 1000;
-    return strainPoints.filter(({ time, raw }) => time >= cutoff && raw > -8388608 && raw < 8388607);
+    return strainPoints.filter(({ time, raw }) => time >= cutoff && usableStrain(raw));
   }
 
   function drawStrain(raw, now = performance.now()) {
     strainPoints = strainPoints.filter(point => point.time >= now - strainWindow);
-    const offset = strainOffset ?? 0;
-    show(find('[data-strain-label]'), strainOffset === null ? 'Plotting raw counts' :
-      'Net counts: ' + (validStrain(raw) ? (raw - offset).toLocaleString() : '—'));
-    strainZero.disabled = !validStrain(raw) || raw === -8388608 || raw === 8388607 || recentStrain().length < 3;
-    strainReset.disabled = strainOffset === null;
-    strainBaseline.toggleAttribute('hidden', strainOffset === null || !strainPoints.length);
-    if (!strainPoints.length) {
+    const tared = strainOffset !== null;
+
+    const format = tared ? value => forceFormat.format(value) + ' lbf' : value => value.toLocaleString();
+    show(forceReading, tared && usableStrain(raw) ? format(forceFromRaw(raw)) : '— lbf');
+    show(forceStatus, !tared ? 'Tare with the fixture unloaded' : '');
+    forceStatus.hidden = tared;
+    strainChart.setAttribute('aria-label', tared ? 'Force in pounds over the last 30 seconds' :
+      'Strain gauge counts over the last 30 seconds');
+    strainZero.disabled = !usableStrain(raw) || recentStrain().length < 3;
+    strainReset.disabled = !tared;
+    const points = tared ? strainPoints.filter(point => usableStrain(point.raw)) : strainPoints;
+    strainBaseline.toggleAttribute('hidden', !tared || !points.length);
+    if (!points.length) {
       strainTrace.setAttribute('d', '');
       show(find('[data-strain-high]'), '—');
       show(find('[data-strain-low]'), '—');
       return;
     }
-    const values = strainPoints.map(point => point.raw - offset);
-    const minimum = Math.min(...values, ...(strainOffset === null ? [] : [0]));
-    const maximum = Math.max(...values, ...(strainOffset === null ? [] : [0]));
-    const pad = Math.max(1, Math.ceil((maximum - minimum) * 0.08));
+    const values = points.map(point => tared ? forceFromRaw(point.raw) : point.raw);
+    const minimum = Math.min(...values, ...(tared ? [0] : []));
+    const maximum = Math.max(...values, ...(tared ? [0] : []));
+    const pad = tared ? Math.max(0.05, (maximum - minimum) * 0.08) :
+      Math.max(1, Math.ceil((maximum - minimum) * 0.08));
     const low = minimum - pad, high = maximum + pad;
     const y = value => (high - value) * 170 / (high - low);
-    show(find('[data-strain-high]'), high.toLocaleString());
-    show(find('[data-strain-low]'), low.toLocaleString());
+    show(find('[data-strain-high]'), format(high));
+    show(find('[data-strain-low]'), format(low));
     strainBaseline.setAttribute('y1', y(0));
     strainBaseline.setAttribute('y2', y(0));
-    const path = strainPoints.map((point, index) => {
-      const separated = index === 0 || point.time - strainPoints[index - 1].time > 1000;
+    const path = points.map((point, index) => {
+      const separated = index === 0 || point.time - points[index - 1].time > 1000;
       const x = 600 * (1 - (now - point.time) / strainWindow);
       return (separated ? 'M' : 'L') + x.toFixed(1) + ' ' + y(values[index]).toFixed(1);
     }).join(' ');
     strainTrace.setAttribute('d', path);
+  }
+
+  function addTravelPoint(state, time) {
+    if (travelOrigin === null) return;
+    if (!usableStrain(state.hx711)) {
+      travelGap = true;
+      return;
+    }
+    const last = travelPoints.at(-1);
+    if (last?.position === state.position && last.raw === state.hx711 && !travelGap) return;
+    travelPoints.push({
+      position: state.position, raw: state.hx711,
+      separated: travelGap || !last || time - last.time > 1000, time,
+    });
+    travelGap = false;
+    if (travelPoints.length > travelPointLimit) {
+      // Keep the full span of long runs in the preview. The recorder keeps every sample.
+      const tail = travelPoints.at(-1);
+      travelPoints = travelPoints.filter((point, i, points) =>
+        i % 2 === 0 || point.separated || points[i + 1]?.separated);
+      if (travelPoints.at(-1) !== tail) travelPoints.push(tail);
+    }
+  }
+
+  function drawTravel(state) {
+    const factor = travelFactor.valueAsNumber;
+    const calibrated = travelFactor.validity.valid && Number.isFinite(factor);
+    const zeroed = travelOrigin !== null;
+    const ready = calibrated && zeroed && strainOffset !== null && travelPoints.length > 1;
+    const toTravel = position => (position - travelOrigin) / factor;
+    show(stepCount, state ? state.position.toLocaleString() : '—');
+    travelZero.disabled = !state;
+    show(travelReading, state && zeroed ?
+      (calibrated ? travelFormat.format(toTravel(state.position)) + ' mm' :
+        (state.position - travelOrigin).toLocaleString() + ' steps') : '—');
+    show(travelStatus, !state ? 'Connect the Pico to read the step count.' :
+      !zeroed ? 'Click Zero travel at the start position.' :
+      !calibrated ? 'Enter at least 0.01 counts/mm to scale the captured trace.' :
+      strainOffset === null ? 'Tare force with the fixture unloaded to plot force.' :
+      !ready ? 'Waiting for a change in position or force.' : '');
+    travelStatus.hidden = ready;
+    travelForceAxis.toggleAttribute('hidden', !ready);
+    travelPositionAxis.toggleAttribute('hidden', !ready);
+    if (!ready) {
+      travelTrace.setAttribute('d', '');
+      for (const label of [travelForceHigh, travelForceLow, travelLeft, travelRight]) show(label, '—');
+      return;
+    }
+
+    const positions = travelPoints.map(point => toTravel(point.position));
+    const forces = travelPoints.map(point => forceFromRaw(point.raw));
+    const left = Math.min(0, ...positions);
+    const right = Math.max(0, ...positions);
+    const bottom = Math.min(0, ...forces);
+    const top = Math.max(0, ...forces);
+    const xPad = Math.max(0.001, (right - left) * 0.05);
+    const yPad = Math.max(0.05, (top - bottom) * 0.08);
+    const x = value => 600 * (value - left + xPad) / (right - left + 2 * xPad);
+    const y = value => 220 * (top + yPad - value) / (top - bottom + 2 * yPad);
+    show(travelForceHigh, forceFormat.format(top + yPad) + ' lbf');
+    show(travelForceLow, forceFormat.format(bottom - yPad) + ' lbf');
+    show(travelLeft, travelFormat.format(left - xPad) + ' mm');
+    show(travelRight, travelFormat.format(right + xPad) + ' mm');
+    travelForceAxis.setAttribute('y1', y(0));
+    travelForceAxis.setAttribute('y2', y(0));
+    travelPositionAxis.setAttribute('x1', x(0));
+    travelPositionAxis.setAttribute('x2', x(0));
+    const path = travelPoints.map((point, i) =>
+      (point.separated ? 'M' : 'L') + x(positions[i]).toFixed(2) + ' ' + y(forces[i]).toFixed(2)).join(' ');
+    travelTrace.setAttribute('d', path);
   }
 
   function write(link, command) {
@@ -118,7 +233,11 @@
     render(null);
     strainOffset = null;
     strainPoints = [];
+    travelOrigin = null;
+    travelPoints = [];
+    travelGap = false;
     drawStrain(null);
+    drawTravel(null);
     show(connection, 'Disconnected');
     show(status, reason);
     try {
@@ -162,6 +281,8 @@
     const now = performance.now();
     if (validStrain(state.hx711)) strainPoints.push({ time: now, raw: state.hx711 });
     drawStrain(state.hx711, now);
+    addTravelPoint(state, now);
+    drawTravel(state);
     if (recording) {
       void fetch('http://127.0.0.1:8766/telemetry', {
         method: 'POST',
@@ -268,16 +389,56 @@
     const link = session;
     if (link?.state?.jog) jog(link.requestedDirection ?? link.state.direction);
   });
+  forceFactor.addEventListener('input', () => {
+    const value = forceFactor.valueAsNumber;
+    const valid = forceFactor.validity.valid && Number.isFinite(value);
+    forceFactorStatus.hidden = valid;
+    show(forceFactorStatus, valid ? '' : 'Enter at least 0.01. Using ' + countsPerPound + ' counts/lbf.');
+    if (!valid) return;
+    countsPerPound = value;
+    drawStrain(session?.state?.hx711);
+    drawTravel(session?.state);
+  });
+  forceFactor.addEventListener('change', () => {
+    if (!forceFactor.validity.valid || !Number.isFinite(forceFactor.valueAsNumber)) return;
+    try {
+      localStorage.setItem(forceFactorStorageKey, String(countsPerPound));
+    } catch {
+      // The current session still uses the new calibration.
+    }
+  });
   strainZero.addEventListener('click', () => {
     const recent = recentStrain();
     const raw = session?.state?.hx711;
-    if (!validStrain(raw) || recent.length < 3) return;
+    if (!usableStrain(raw) || recent.length < 3) return;
     strainOffset = Math.round(recent.reduce((total, point) => total + point.raw, 0) / recent.length);
     drawStrain(raw);
+    drawTravel(session?.state);
   });
   strainReset.addEventListener('click', () => {
     strainOffset = null;
     drawStrain(session?.state?.hx711);
+    drawTravel(session?.state);
+  });
+  travelFactor.addEventListener('input', () => drawTravel(session?.state));
+  travelFactor.addEventListener('change', () => {
+    try {
+      if (travelFactor.value === '') localStorage.removeItem(travelFactorStorageKey);
+      else if (travelFactor.validity.valid && Number.isFinite(travelFactor.valueAsNumber)) {
+        localStorage.setItem(travelFactorStorageKey, travelFactor.value);
+      }
+    } catch {
+      // The current session still uses the entered calibration.
+    }
+  });
+  travelZero.addEventListener('click', () => {
+    const state = session?.state;
+    if (!state) return;
+    travelOrigin = state.position;
+    travelPoints = [];
+    travelGap = false;
+    addTravelPoint(state, performance.now());
+    drawTravel(state);
   });
   stop.addEventListener('click', () => void send('STOP'));
   record.addEventListener('click', async () => {
@@ -300,4 +461,6 @@
     }
   });
   render(null);
+  drawStrain(null);
+  drawTravel(null);
 })();
